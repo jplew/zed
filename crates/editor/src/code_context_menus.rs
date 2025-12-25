@@ -832,6 +832,9 @@ impl CompletionsMenu {
                     .map(|(ix, mat)| {
                         let item_ix = start_ix + ix;
                         let completion = &completions_guard[mat.candidate_id];
+
+                        // println!("{:?}", completion);
+
                         let documentation = if show_completion_documentation {
                             &completion.documentation
                         } else {
@@ -839,7 +842,8 @@ impl CompletionsMenu {
                         };
 
                         let filter_start = completion.label.filter_range.start;
-                        let highlights = gpui::combine_highlights(
+
+                        let _highlights = gpui::combine_highlights(
                             mat.ranges().map(|range| {
                                 (
                                     filter_start + range.start..filter_start + range.end,
@@ -880,10 +884,62 @@ impl CompletionsMenu {
                             }),
                         );
 
-                        let completion_label = StyledText::new(completion.label.text.clone())
-                            .with_default_highlights(&style.text, highlights);
+                        let (label, detail, label_details_detail, description): (
+                            Option<&str>,
+                            Option<&str>,
+                            Option<&str>,
+                            Option<&str>,
+                        ) = match &completion.source {
+                            CompletionSource::Lsp { lsp_completion, .. } => {
+                                let label = Some(lsp_completion.label.as_str());
 
-                        let documentation_label = match documentation {
+                                // Go & Typescript use this
+                                let detail = lsp_completion.detail.as_deref();
+
+                                // Rust uses these
+                                let label_details_detail = lsp_completion
+                                    .label_details
+                                    .as_ref()
+                                    .and_then(|ld| ld.detail.as_deref());
+
+                                let description = lsp_completion
+                                    .label_details
+                                    .as_ref()
+                                    .and_then(|ld| ld.description.as_deref());
+
+                                (label, detail, label_details_detail, description)
+                            }
+                            _ => (None, None, None, None),
+                        };
+
+                        let completion_label =
+                            StyledText::new(label.unwrap_or_default().to_owned());
+                        // .with_default_highlights(&style.text, highlights);
+
+                        let detail_text = match (detail, label_details_detail) {
+                            (Some(text), None) | (None, Some(text)) => text.to_owned(),
+                            (Some(text), Some(_)) => text.to_owned(),
+                            (None, None) => String::from(""),
+                        };
+
+                        // sanitize and truncate completion detail
+                        let detail_label = StyledText::new(
+                            detail_text
+                                .replace(['\r', '\n', '\t'], " ")
+                                .chars()
+                                .take(60)
+                                .collect::<String>(),
+                        );
+
+                        let description_text = description.unwrap_or_default().to_owned();
+
+                        let description_label = if detail_text == description_text {
+                            StyledText::new(String::from(""))
+                        } else {
+                            StyledText::new(description_text)
+                        };
+
+                        let _documentation_label = match documentation {
                             Some(CompletionDocumentation::SingleLine(text))
                             | Some(CompletionDocumentation::SingleLineAndMultiLinePlainText {
                                 single_line: text,
@@ -942,8 +998,21 @@ impl CompletionsMenu {
                                         }
                                     }))
                                     .start_slot::<AnyElement>(start_slot)
-                                    .child(h_flex().overflow_hidden().child(completion_label))
-                                    .end_slot::<Label>(documentation_label),
+                                    .child(
+                                        h_flex()
+                                            .overflow_hidden()
+                                            .w_full()
+                                            .justify_between()
+                                            .child(completion_label)
+                                            .child(
+                                                h_flex()
+                                                    .overflow_hidden()
+                                                    .child(detail_label)
+                                                    .child(description_label),
+                                            ),
+                                    ), //
+                                       //
+                                       // .end_slot::<Label>(documentation_label),
                             )
                     })
                     .collect()
@@ -960,6 +1029,8 @@ impl CompletionsMenu {
                 this.w(rems(34.))
             }
         });
+
+        println!("\n");
 
         Popover::new()
             .child(
