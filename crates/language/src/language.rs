@@ -2460,10 +2460,13 @@ impl CodeLabel {
         } else {
             label.clone()
         };
+        // Only search within the label portion, not the details.
+        // This prevents matching filter_text in expanded details like type signatures.
+        let label_text = &text[..label_length];
         let filter_range = item
             .filter_text
             .as_deref()
-            .and_then(|filter| text.find(filter).map(|ix| ix..ix + filter.len()))
+            .and_then(|filter| label_text.find(filter).map(|ix| ix..ix + filter.len()))
             .unwrap_or(0..label_length);
         Self {
             text,
@@ -2483,9 +2486,13 @@ impl CodeLabel {
         runs: Vec<(Range<usize>, HighlightId)>,
     ) -> Self {
         assert!(label_len <= text.len());
+        // Only search within the label portion (0..label_len), not the details.
+        // This prevents matching filter_text in expanded details like type signatures.
+        let label_text = &text[..label_len];
         let filter_range = filter_text
-            .and_then(|filter| text.find(filter).map(|ix| ix..ix + filter.len()))
+            .and_then(|filter| label_text.find(filter).map(|ix| ix..ix + filter.len()))
             .unwrap_or(0..label_len);
+
         Self::new(text, filter_range, runs)
     }
 
